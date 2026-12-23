@@ -1,0 +1,12 @@
+sequenceDiagram
+    actor User
+    participant UI as 로그인화면
+    participant C as AuthController
+    participant DB as MemberDB
+
+    User->>UI: 아이디/비밀번호 입력
+    UI->>C: login(id, pw)
+    C->>DB: SELECT * FROM member
+    DB-->>C: 회원 정보 반환
+    C-->>UI: 인증 결과
+    UI-->>User: 메인 페이지 이동

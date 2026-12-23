@@ -1,0 +1,18 @@
+plugins {
+    id 'java'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.0'
+}
+
+// Gradle은 '태스크' 단위로 실행된다
+task hello {
+    doLast {
+        println '모각코 3주차 빌드 테스트'
+    }
+}
