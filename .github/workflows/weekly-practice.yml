@@ -9,10 +9,14 @@ on:
       week:
         description: '주차 번호 (비우면 오늘 날짜로 계산)'
         required: false
+        type: choice
+        options: ['', '1', '2', '3', '4', '5', '6', '7', '8']
+        default: ''
       dry_run:
-        description: 'true면 PR 만들지 않고 확인만'
+        description: 'PR 만들지 않고 확인만'
         required: false
-        default: 'false'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -28,55 +32,65 @@ jobs:
 
       - name: 이번 주차 계산
         id: calc
+        env:
+          INPUT_WEEK: ${{ inputs.week }}
         run: |
-          if [ -n "${{ github.event.inputs.week }}" ]; then
-            WEEK="${{ github.event.inputs.week }}"
+          if [ -n "$INPUT_WEEK" ]; then
+            WEEK="$INPUT_WEEK"
           else
             # 1주차 기준일 2026-12-30 (수)
             START=$(date -u -d '2026-12-30' +%s)
             NOW=$(date -u +%s)
-            DIFF=$(( (NOW - START) / 86400 ))
-            WEEK=$(( DIFF / 7 + 1 ))
+            WEEK=$(( (NOW - START) / 86400 / 7 + 1 ))
           fi
-          echo "week=$WEEK" >> $GITHUB_OUTPUT
+          # 1~8 숫자가 아니면 여기서 끊는다
+          case "$WEEK" in
+            [1-8]) ;;
+            *) echo "주차 값이 1~8이 아닙니다: $WEEK"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          echo "week=$WEEK" >> "$GITHUB_OUTPUT"
           echo "계산된 주차: $WEEK"
 
-      - name: 범위 확인
+      - name: 이미 올라갔는지 확인
         id: guard
+        env:
+          WEEK: ${{ steps.calc.outputs.week }}
+          SKIPPED: ${{ steps.calc.outputs.skip }}
         run: |
-          W=${{ steps.calc.outputs.week }}
-          if [ "$W" -lt 1 ] || [ "$W" -gt 8 ]; then
-            echo "활동 기간(1~8주차) 밖입니다. 건너뜁니다."
-            echo "skip=true" >> $GITHUB_OUTPUT
-          elif git ls-tree -d --name-only origin/main | grep -qx "week$W"; then
-            echo "week$W 는 이미 main에 있습니다. 건너뜁니다."
-            echo "skip=true" >> $GITHUB_OUTPUT
+          if [ "$SKIPPED" = "true" ] || [ -z "$WEEK" ]; then
+            echo "활동 기간 밖입니다. 건너뜁니다."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif git ls-tree -d --name-only origin/main | grep -qx "week$WEEK"; then
+            echo "week$WEEK 는 이미 main에 있습니다. 건너뜁니다."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
           else
-            echo "skip=false" >> $GITHUB_OUTPUT
+            echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: 실습 코드 꺼내서 브랜치 만들기
         if: steps.guard.outputs.skip == 'false'
+        env:
+          WEEK: ${{ steps.calc.outputs.week }}
         run: |
-          W=${{ steps.calc.outputs.week }}
           git config user.name  "Yooch2"
           git config user.email "ckdgml9935@o.cnu.ac.kr"
-          git checkout -b "practice/week$W"
-          git checkout origin/practice-source -- "week$W"
-          git add "week$W"
-          git commit -m "feat: ${W}주차 실습 코드 추가"
-          git push origin "practice/week$W"
+          git checkout -b "practice/week$WEEK"
+          git checkout origin/practice-source -- "week$WEEK"
+          git add "week$WEEK"
+          git commit -m "feat: ${WEEK}주차 실습 코드 추가"
+          git push origin "practice/week$WEEK"
 
       - name: PR 만들고 머지
-        if: steps.guard.outputs.skip == 'false' && github.event.inputs.dry_run != 'true'
+        if: steps.guard.outputs.skip == 'false' && inputs.dry_run != true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WEEK: ${{ steps.calc.outputs.week }}
         run: |
-          W=${{ steps.calc.outputs.week }}
-          TITLE=$(head -1 "week$W/README.md" | sed 's/^# //')
+          TITLE=$(head -1 "week$WEEK/README.md" | sed 's/^# //')
+          BODY=$(sed -n '3,$p' "week$WEEK/README.md")
           gh pr create \
             --base main \
-            --head "practice/week$W" \
+            --head "practice/week$WEEK" \
             --title "$TITLE" \
-            --body "$(sed -n '3,$p' week$W/README.md)"
-          gh pr merge "practice/week$W" --merge --delete-branch
+            --body "$BODY"
+          gh pr merge "practice/week$WEEK" --merge --delete-branch
