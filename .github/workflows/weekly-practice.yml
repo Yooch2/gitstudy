@@ -71,6 +71,7 @@ jobs:
         if: steps.guard.outputs.skip == 'false'
         env:
           WEEK: ${{ steps.calc.outputs.week }}
+          DRY: ${{ inputs.dry_run }}
         run: |
           git config user.name  "Yooch2"
           git config user.email "ckdgml9935@o.cnu.ac.kr"
@@ -78,7 +79,12 @@ jobs:
           git checkout origin/practice-source -- "week$WEEK"
           git add "week$WEEK"
           git commit -m "feat: ${WEEK}주차 실습 코드 추가"
-          git push origin "practice/week$WEEK"
+          if [ "$DRY" = "true" ]; then
+            echo "dry run : push 하지 않고 내용만 확인합니다."
+            git show --stat HEAD
+          else
+            git push origin "practice/week$WEEK"
+          fi
 
       - name: PR 만들고 머지
         if: steps.guard.outputs.skip == 'false' && inputs.dry_run != true
