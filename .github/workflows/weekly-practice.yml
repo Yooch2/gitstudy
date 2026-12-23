@@ -1,0 +1,82 @@
+name: 주차별 실습 코드 올리기
+
+on:
+  schedule:
+    # 매주 수요일 12:00 UTC = 21:00 KST
+    - cron: '0 12 * * 3'
+  workflow_dispatch:
+    inputs:
+      week:
+        description: '주차 번호 (비우면 오늘 날짜로 계산)'
+        required: false
+      dry_run:
+        description: 'true면 PR 만들지 않고 확인만'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 이번 주차 계산
+        id: calc
+        run: |
+          if [ -n "${{ github.event.inputs.week }}" ]; then
+            WEEK="${{ github.event.inputs.week }}"
+          else
+            # 1주차 기준일 2026-12-30 (수)
+            START=$(date -u -d '2026-12-30' +%s)
+            NOW=$(date -u +%s)
+            DIFF=$(( (NOW - START) / 86400 ))
+            WEEK=$(( DIFF / 7 + 1 ))
+          fi
+          echo "week=$WEEK" >> $GITHUB_OUTPUT
+          echo "계산된 주차: $WEEK"
+
+      - name: 범위 확인
+        id: guard
+        run: |
+          W=${{ steps.calc.outputs.week }}
+          if [ "$W" -lt 1 ] || [ "$W" -gt 8 ]; then
+            echo "활동 기간(1~8주차) 밖입니다. 건너뜁니다."
+            echo "skip=true" >> $GITHUB_OUTPUT
+          elif git ls-tree -d --name-only origin/main | grep -qx "week$W"; then
+            echo "week$W 는 이미 main에 있습니다. 건너뜁니다."
+            echo "skip=true" >> $GITHUB_OUTPUT
+          else
+            echo "skip=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 실습 코드 꺼내서 브랜치 만들기
+        if: steps.guard.outputs.skip == 'false'
+        run: |
+          W=${{ steps.calc.outputs.week }}
+          git config user.name  "Yooch2"
+          git config user.email "ckdgml9935@o.cnu.ac.kr"
+          git checkout -b "practice/week$W"
+          git checkout origin/practice-source -- "week$W"
+          git add "week$W"
+          git commit -m "feat: ${W}주차 실습 코드 추가"
+          git push origin "practice/week$W"
+
+      - name: PR 만들고 머지
+        if: steps.guard.outputs.skip == 'false' && github.event.inputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          W=${{ steps.calc.outputs.week }}
+          TITLE=$(head -1 "week$W/README.md" | sed 's/^# //')
+          gh pr create \
+            --base main \
+            --head "practice/week$W" \
+            --title "$TITLE" \
+            --body "$(sed -n '3,$p' week$W/README.md)"
+          gh pr merge "practice/week$W" --merge --delete-branch
