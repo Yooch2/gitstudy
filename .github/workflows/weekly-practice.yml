@@ -21,6 +21,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
 
 jobs:
   publish:
@@ -100,3 +101,18 @@ jobs:
             --title "$TITLE" \
             --body "$BODY"
           gh pr merge "practice/week$WEEK" --merge --delete-branch
+
+      - name: 실패하면 이슈로 알리기
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WEEK: ${{ steps.calc.outputs.week }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create \
+            --title "[자동] ${WEEK:-?}주차 실습 코드 반영 실패" \
+            --body "주차별 실습 코드를 올리는 워크플로가 실패했습니다.
+
+          실행 기록 : $RUN_URL
+
+          Actions 탭에서 Run workflow로 다시 돌리거나, 로그를 확인해 주세요."
