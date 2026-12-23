@@ -5,6 +5,13 @@ on:
     # 매주 목요일 01:00 UTC = 10:00 KST (전날 수요일 작업 결과 점검)
     - cron: '0 1 * * 4'
   workflow_dispatch:
+    inputs:
+      force_week:
+        description: '테스트용 - 이 주차로 강제 확인'
+        required: false
+        type: choice
+        options: ['', '1', '2', '3', '4', '5', '6', '7', '8']
+        default: ''
 
 permissions:
   contents: read
@@ -18,7 +25,14 @@ jobs:
 
       - name: 어제가 몇 주차였는지 계산
         id: calc
+        env:
+          FORCE: ${{ inputs.force_week }}
         run: |
+          if [ -n "$FORCE" ]; then
+            echo "week=$FORCE" >> "$GITHUB_OUTPUT"
+            echo "강제 지정된 주차: $FORCE"
+            exit 0
+          fi
           START=$(date -u -d '2026-12-30' +%s)
           YDAY=$(date -u -d 'yesterday' +%s)
           WEEK=$(( (YDAY - START) / 86400 / 7 + 1 ))
