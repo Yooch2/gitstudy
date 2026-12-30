@@ -1,0 +1,25 @@
+classDiagram
+    class Member {
+        -String memberId
+        -String name
+        #String grade
+        +login() boolean
+        +logout() void
+    }
+    class Order {
+        -int orderNo
+        -Date orderDate
+        +calcTotal() int
+    }
+    class OrderItem {
+        -int qty
+        -int price
+    }
+    class VipMember {
+        -int point
+        +applyDiscount() int
+    }
+
+    Member <|-- VipMember
+    Member "1" --> "0..*" Order
+    Order *-- OrderItem
